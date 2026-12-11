@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Wort-Rakete – Wortarten</title>
+<style>
+  html,body{margin:0;height:100%;background:#0e1430;overflow:hidden;touch-action:none;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+    font-family:'Chalkboard SE','Marker Felt','Comic Sans MS','Comic Neue',cursive;color:#1f2a44}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage{position:relative}
+  canvas{display:block;border-radius:10px}
+  .screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:3% 6%;box-sizing:border-box;background:rgba(253,251,245,.95);border-radius:10px;overflow:auto}
+  .screen.show{display:flex}
+  h1{font-size:2.4em;margin:0 0 .1em;transform:rotate(-2deg)}
+  h1 span{color:#e05a47}
+  h2{margin:.1em 0}
+  p{margin:.3em 0;line-height:1.3}
+  .row{display:flex;flex-wrap:wrap;justify-content:center;gap:.2em}
+  .btn{font:inherit;font-size:1.1em;padding:.5em 1em;margin:.25em;border:3px solid #1f2a44;border-radius:14px;
+    background:#fff;color:#1f2a44;cursor:pointer;box-shadow:3px 3px 0 #1f2a44}
+  .btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #1f2a44}
+  .btn.main{background:#ffd54a}
+  .btn.small{font-size:.9em;padding:.35em .8em}
+  label.opt{display:inline-flex;align-items:center;gap:.4em;margin:.2em .6em;cursor:pointer}
+  label.opt input{width:1.2em;height:1.2em}
+  .hint{font-size:.85em;opacity:.75}
+  #mistakes{max-height:30%;overflow:auto;width:80%;margin:.3em 0;text-align:left;font-size:.9em;
+    background:#fff;border:2px dashed #1f2a44;border-radius:10px;padding:.3em .7em;box-sizing:border-box}
+  #mistakes div{margin:.1em 0}
+  #pauseBtn{position:absolute;right:10px;bottom:10px;width:44px;height:44px;border-radius:50%;border:2px solid #fff;
+    background:rgba(255,255,255,.2);color:#fff;font:inherit;font-size:18px;display:none;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <button id="pauseBtn" aria-label="Pause">❚❚</button>
+
+    <div class="screen show" id="startScreen">
+      <h1>Wort-<span>Rakete</span> 🚀</h1>
+      <p><b>Flieg durch die Wörter der gesuchten Wortart!</b></p>
+      <p class="hint">Gedrückt halten (Finger, Maus oder Leertaste) = hochfliegen · Loslassen = sinken<br>
+        Richtiges Wort = Stern ⭐ · Falsches Wort = ein Herz weniger ♥</p>
+      <div class="row">
+        <button class="btn main" data-mode="basis">Nomen · Verb · Adjektiv</button>
+        <button class="btn" data-mode="profi">Profi: 6 Wortarten</button>
+      </div>
+      <div class="row">
+        <label class="opt"><input type="checkbox" id="optCaps"> ALLES GROSS (schwerer)</label>
+        <label class="opt"><input type="checkbox" id="optSlow" checked> Langsames Tempo</label>
+      </div>
+      <p class="hint" id="hsLine"></p>
+    </div>
+
+    <div class="screen" id="pauseScreen">
+      <h2>Pause</h2>
+      <button class="btn main" id="resumeBtn">Weiter</button>
+      <button class="btn small" id="quitBtn">Zum Menü</button>
+    </div>
+
+    <div class="screen" id="overScreen">
+      <h2>Landung! 🛬</h2>
+      <p style="font-size:1.4em">⭐ <b id="overScore">0</b> Sterne</p>
+      <p id="overStats" class="hint"></p>
+      <p id="overHs" class="hint"></p>
+      <p id="mistakesTitle"><b>Diese Wörter solltest du üben:</b></p>
+      <div id="mistakes"></div>
+      <div class="row">
+        <button class="btn main" id="againBtn">Nochmal!</button>
+        <button class="btn small" id="menuBtn">Menü</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   WORTLISTEN – hier können Lehrkräfte Wörter ergänzen/ändern
+   ========================================================= */
+const TYPES = {
+  N:   { name:'Nomen',       plural:'NOMEN',         art:'ein',  color:'#3b82f6',
+         words:['Hund','Schule','Baum','Freund','Tisch','Apfel','Lehrerin','Haus','Ball','Sonne','Fahrrad','Buch',
+                'Wasser','Stadt','Katze','Blume','Fenster','Auto','Brot','Garten','Pferd','Regen','Mutter','Spiel',
+                'Zug','Stuhl','Heft','Wald','Vogel','Nacht','Pause','Tafel','Bäcker','Ärztin','Handy','Kuchen'] },
+  V:   { name:'Verb',        plural:'VERBEN',        art:'ein',  color:'#ef4444',
+         words:['laufen','spielen','lesen','schreiben','springen','singen','lachen','schwimmen','rennen','malen',
+                'trinken','schlafen','fahren','kochen','tanzen','rufen','denken','bauen','suchen','helfen','kaufen',
+                'werfen','fliegen','sitzen','läuft','spielt','liest','schreibt','isst','arbeitet','hilft','geht'] },
+  A:   { name:'Adjektiv',    plural:'ADJEKTIVE',     art:'ein',  color:'#22a05a',
+         words:['schnell','groß','klein','rot','laut','leise','schön','alt','neu','warm','kalt','lustig','müde',
+                'hell','dunkel','nett','stark','schwer','süß','frech','langsam','traurig','froh','grün','wild',
+                'weich','hart','klug','mutig','fleißig','blau','teuer'] },
+  ART: { name:'Artikel',     plural:'ARTIKEL',       art:'ein',  color:'#8b5cf6',
+         words:['der','die','das','ein','eine','einen','einem','dem','den'] },
+  PRO: { name:'Pronomen',    plural:'PRONOMEN',      art:'ein',  color:'#f97316',
+         words:['ich','du','er','sie','es','wir','ihr','mich','dich','uns','euch','mir','dir','ihm'] },
+  PRAE:{ name:'Präposition', plural:'PRÄPOSITIONEN', art:'eine', color:'#14b8a6',
+         words:['auf','unter','in','neben','hinter','vor','über','mit','nach','bei','zwischen','durch','für',
+                'ohne','gegen','aus','von'] }
+};
+const MODES = { basis:['N','V','A'], profi:['N','V','A','ART','PRO','PRAE'] };
+
+/* ================= Konstanten ================= */
+const W = 800, H = 450;
+const TOP = 60, BOTTOM = H - 34;            // Flugbereich
+const GATES_PER_ROUND = 8;                  // nach so vielen Wortgruppen wechselt die Wortart
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d'), stage = document.getElementById('stage');
+const FONT = "'Chalkboard SE','Marker Felt','Comic Sans MS','Comic Neue',cursive";
+
+let mode = 'basis', caps = false, slow = true;
+let st = null, running = false, paused = false, lastT = 0, thrust = false;
+const stars = Array.from({length:70}, () => ({ x:Math.random()*W, y:Math.random()*H, z:Math.random()*0.8+0.2 }));
+
+const rand = (a,b) => a + Math.random()*(b-a);
+const pick = a => a[Math.floor(Math.random()*a.length)];
+const shuffle = a => { for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+const disp = w => caps ? w.toUpperCase() : w;
+function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function lsSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+const hsKey = () => 'wortrakete_hs_' + mode;
+
+function resize(){
+  const ar = H / W;
+  let w = window.innerWidth, h = w * ar;
+  if (h > window.innerHeight){ h = window.innerHeight; w = h / ar; }
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  canvas.style.width = w+'px'; canvas.style.height = h+'px';
+  stage.style.width = w+'px'; stage.style.height = h+'px';
+  stage.style.fontSize = Math.max(11, w/48) + 'px';
+  canvas.width = Math.round(W*dpr); canvas.height = Math.round(H*dpr);
+  ctx.setTransform(canvas.width/W, 0, 0, canvas.height/H, 0, 0);
+}
+window.addEventListener('resize', resize);
+
+let actx = null;
+function beep(f, d, type='sine', v=0.1){
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(v, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + d);
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + d);
+  } catch(e){}
+}
+
+/* ================= Spiel ================= */
+function nextTarget(prev){ let t; do { t = pick(MODES[mode]); } while (t === prev && MODES[mode].length > 1); return t; }
+
+function newGame(){
+  st = {
+    y: H/2, vy: 0, x: 150, t: 0,
+    speed: slow ? 150 : 200, maxSpeed: slow ? 210 : 290,
+    gates: [], nextGateX: W + 380, gateCount: 0,
+    target: null, round: 0, gatesInRound: 0, pendingTarget: null,
+    hearts: 3, starsGot: 0, wrong: 0, missed: 0, combo: 0,
+    mistakes: [], floats: [], flames: [], sparkles: [],
+    banner: 2.2, shake: 0, hurt: 0, over: false, overTimer: 0, recent: []
+  };
+  st.target = nextTarget(null);
+}
+
+function chooseWord(type){
+  let w, n = 0;
+  do { w = pick(TYPES[type].words); n++; } while (st.recent.includes(w) && n < 12);
+  st.recent.push(w); if (st.recent.length > 12) st.recent.shift();
+  return w;
+}
+
+// Eine "Wortgruppe": 2–3 Wörter übereinander, genau eins hat die gesuchte Wortart
+function spawnGate(){
+  // Wortart-Wechsel?
+  let target = st.target;
+  if (st.gatesInRound >= GATES_PER_ROUND){
+    target = nextTarget(st.target);
+    st.gatesInRound = 0;
+    // Wechsel-Linie, danach eine lange Pause ohne Wörter
+    st.nextGateX += st.speed * 2.5;                      // leere Strecke VOR dem Wechsel
+    st.gates.push({ divider:true, x: st.nextGateX, target, passed:false });
+    st.nextGateX += st.speed * 4;                        // leere Strecke NACH dem Wechsel
+  }
+  st.target = target; // Ziel für neu erzeugte Wortgruppen
+  const n = mode === 'basis' ? 2 + (st.gateCount > 8 ? 1 : 0) : 3;
+  const others = shuffle(MODES[mode].filter(t => t !== target));
+  const types = shuffle([target, ...others.slice(0, n-1)]);
+  const band = (BOTTOM - TOP) / n;
+  const items = types.map((type, i) => {
+    const word = chooseWord(type);
+    ctx.font = `bold 24px ${FONT}`;
+    const w = Math.max(92, ctx.measureText(disp(word)).width + 34);
+    const cy = TOP + band*i + band/2 + rand(-band*0.18, band*0.18);
+    return { word, type, w, h: 50, cy, wob: rand(0, 6), hit:false };
+  });
+  st.gates.push({ x: st.nextGateX, items, target, passed:false, resolved:false });
+  st.gateCount++; st.gatesInRound++;
+  st.nextGateX += rand(330, 400);
+}
+
+let currentTarget = null; // was oben angezeigt wird
+
+function update(dt){
+  // Echte Pause beim Wortart-Wechsel (Countdown)
+  if (st.freeze > 0){
+    st.freeze -= dt; st.t += dt;
+    const secs = Math.ceil(st.freeze);
+    if (secs !== st.lastCount && secs > 0){ st.lastCount = secs; beep(440,.1,'triangle'); }
+    if (st.freeze <= 0){ beep(880,.2,'triangle'); st.vy = 0; }
+    return;
+  }
+  st.t += dt;
+  // Physik – sanft
+  const acc = thrust ? -1500 : 1100;
+  st.vy += acc * dt;
+  st.vy = Math.max(-380, Math.min(380, st.vy));
+  st.y += st.vy * dt;
+  if (st.y < TOP + 20){ st.y = TOP + 20; st.vy = Math.max(0, st.vy); }
+  if (st.y > BOTTOM - 20){ st.y = BOTTOM - 20; st.vy = Math.min(0, st.vy); }
+
+  st.speed = Math.min(st.maxSpeed, st.speed + dt * 1.5);
+  const dx = st.speed * dt;
+  st.nextGateX -= dx;
+  while (st.nextGateX < W + 200) spawnGate();
+
+  for (const s of stars){ s.x -= dx * s.z * 0.5; if (s.x < 0){ s.x += W; s.y = Math.random()*H; } }
+
+  // Kollision mit Wörtern
+  const px = st.x, py = st.y, pr = 20;
+  for (const g of st.gates){
+    g.x -= dx;
+    if (g.divider){
+      if (!g.passed && g.x < px){ g.passed = true; currentTarget = g.target; st.banner = 2.5; st.round++;
+        st.freeze = 4; st.lastCount = 0; thrust = false; }
+      continue;
+    }
+    for (const it of g.items){
+      if (it.hit || g.resolved) continue;
+      const bx = g.x - it.w/2, by = it.cy - it.h/2;
+      const cx = Math.max(bx, Math.min(px, bx + it.w)), cy = Math.max(by, Math.min(py, by + it.h));
+      if ((px-cx)**2 + (py-cy)**2 < pr*pr){
+        it.hit = true; g.resolved = true;
+        if (it.type === g.target) good(g, it); else bad(g, it);
+      }
+    }
+    if (!g.passed && g.x + 60 < px){
+      g.passed = true;
+      if (!g.resolved){ st.missed++; st.combo = 0;
+        const c = g.items.find(i => i.type === g.target);
+        st.floats.push({ x: px + 40, y: c.cy, t: 1.6, text:`verpasst: ${disp(c.word)}`, color:'#cbd5e1', size:16 });
+      }
+    }
+  }
+  st.gates = st.gates.filter(g => g.x > -250);
+
+  // Partikel
+  if (thrust || Math.random() < 0.3){
+    st.flames.push({ x: px - 22, y: py + 14, vx: -rand(80,160), vy: rand(-20,60) * (thrust?1.5:0.5), t: rand(.25,.45), big: thrust });
+  }
+  for (const f of st.flames){ f.t -= dt; f.x += f.vx*dt; f.y += f.vy*dt; }
+  st.flames = st.flames.filter(f => f.t > 0);
+  for (const s of st.sparkles){ s.t -= dt; s.x += s.vx*dt; s.y += s.vy*dt; s.vy += 300*dt; }
+  st.sparkles = st.sparkles.filter(s => s.t > 0);
+  for (const f of st.floats){ f.t -= dt; f.y -= 30*dt; }
+  st.floats = st.floats.filter(f => f.t > 0);
+  st.banner = Math.max(0, st.banner - dt);
+  st.shake = Math.max(0, st.shake - dt*2.5);
+  st.hurt = Math.max(0, st.hurt - dt);
+
+  if (st.over){ st.overTimer -= dt; if (st.overTimer <= 0) showOver(); }
+}
+
+function good(g, it){
+  st.starsGot++; st.combo++;
+  const bonus = st.combo >= 5 && st.combo % 5 === 0;
+  if (bonus){ st.starsGot++; st.floats.push({ x: g.x, y: it.cy - 40, t: 1.4, text:`${st.combo}er-Serie! +1 ⭐`, color:'#ffd54a', size:20 }); }
+  st.floats.push({ x: g.x, y: it.cy - 10, t: 1, text:'⭐ richtig!', color:'#86efac', size:22 });
+  for (let i=0;i<16;i++){ const a = Math.random()*Math.PI*2, s = rand(60,200);
+    st.sparkles.push({ x: g.x, y: it.cy, vx: Math.cos(a)*s, vy: Math.sin(a)*s, t: rand(.4,.8), c: TYPES[it.type].color }); }
+  beep(660,.08,'square',.05); setTimeout(()=>beep(990,.12,'square',.05),70);
+}
+
+function bad(g, it){
+  st.hearts--; st.wrong++; st.combo = 0; st.shake = 1; st.hurt = 1;
+  const t = TYPES[it.type];
+  st.mistakes.push({ word: it.word, type: it.type, wanted: g.target });
+  st.floats.push({ x: g.x, y: it.cy - 8, t: 2.2, text:`„${disp(it.word)}“ ist ${t.art} ${t.name}`, color:'#fff', box:t.color, size:18 });
+  beep(180,.25,'sawtooth',.09);
+  if (navigator.vibrate) try { navigator.vibrate(100); } catch(e){}
+  if (st.hearts <= 0 && !st.over){ st.over = true; st.overTimer = 1.3; }
+}
+
+/* ================= Zeichnen ================= */
+function rr(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+function drawBg(){
+  const g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#141b45'); g.addColorStop(1,'#2a1f5c');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  for (const s of stars){ ctx.globalAlpha = 0.3 + s.z*0.6; ctx.fillStyle = '#fff'; ctx.fillRect(s.x, s.y, s.z*2.5, s.z*2.5); }
+  ctx.globalAlpha = 1;
+  // Boden / Decke
+  ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(0, BOTTOM, W, H-BOTTOM);
+  ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0,BOTTOM); ctx.lineTo(W,BOTTOM); ctx.stroke();
+}
+
+function drawRocket(x, y, vy, hurt){
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.max(-.35, Math.min(.35, vy/900)));
+  if (hurt > 0 && Math.floor(hurt*12)%2) ctx.globalAlpha = .4;
+  ctx.lineWidth = 3; ctx.strokeStyle = '#1f2a44';
+  // Flossen
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath(); ctx.moveTo(-18,-8); ctx.lineTo(-30,-22); ctx.lineTo(-10,-12); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-18,8); ctx.lineTo(-30,22); ctx.lineTo(-10,12); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Körper
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath(); ctx.moveTo(-24,-13); ctx.lineTo(14,-13); ctx.quadraticCurveTo(36,-6,38,0); ctx.quadraticCurveTo(36,6,14,13);
+  ctx.lineTo(-24,13); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.moveTo(22,-10); ctx.quadraticCurveTo(36,-5,38,0); ctx.quadraticCurveTo(36,5,22,10); ctx.closePath(); ctx.fill();
+  // Fenster mit Gesicht
+  ctx.fillStyle = '#7dd3fc'; ctx.beginPath(); ctx.arc(2,0,9,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#1f2a44'; ctx.beginPath(); ctx.arc(0,-2,1.8,0,Math.PI*2); ctx.arc(5,-2,1.8,0,Math.PI*2); ctx.fill();
+  ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(2.5,1.5,3,0.1*Math.PI,0.9*Math.PI); ctx.stroke();
+  ctx.restore();
+}
+
+function drawGate(g){
+  if (g.divider){
+    if (g.x < -20 || g.x > W + 20) return;
+    const t = TYPES[g.target];
+    ctx.save(); ctx.setLineDash([12,10]); ctx.strokeStyle = t.color; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(g.x, TOP); ctx.lineTo(g.x, BOTTOM); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font = `bold 15px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const label = `ab hier: ${t.plural}`, tw = ctx.measureText(label).width + 16;
+    ctx.fillStyle = t.color; rr(g.x - tw/2, BOTTOM + 6, tw, 22, 8); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(label, g.x, BOTTOM + 17.5);
+    ctx.restore(); return;
+  }
+  if (g.x < -200 || g.x > W + 200) return;
+  for (const it of g.items){
+    const bob = Math.sin(st.t*2 + it.wob) * 5;
+    const x = g.x - it.w/2, y = it.cy - it.h/2 + bob;
+    ctx.save();
+    let fill = '#ffffff';
+    if (it.hit) fill = it.type === g.target ? '#bbf7d0' : '#fecaca';
+    else if (g.resolved) ctx.globalAlpha = .45;
+    ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+    ctx.fillStyle = fill; rr(x, y, it.w, it.h, 16); ctx.fill(); ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = '#1f2a44'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#1f2a44'; ctx.font = `bold 24px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(disp(it.word), g.x, it.cy + bob + 1);
+    ctx.restore();
+  }
+}
+
+function drawHUD(){
+  const t = TYPES[currentTarget];
+  ctx.fillStyle = 'rgba(10,14,35,.75)'; ctx.fillRect(0,0,W,TOP - 8);
+  ctx.textBaseline = 'middle';
+  ctx.font = `26px ${FONT}`; ctx.textAlign = 'left';
+  for (let i=0;i<3;i++){ ctx.fillStyle = i < st.hearts ? '#f43f5e' : 'rgba(255,255,255,.2)'; ctx.fillText('♥', 14 + i*28, 27); }
+  ctx.textAlign = 'center'; ctx.fillStyle = '#e2e8f0'; ctx.font = `bold 16px ${FONT}`;
+  ctx.fillText('Flieg durch:', W/2 - 95, 27);
+  ctx.font = `bold 24px ${FONT}`;
+  const lw = ctx.measureText(t.plural).width + 26;
+  const pulse = st.banner > 0 ? 1 + Math.sin(st.banner*14)*.06 : 1;
+  ctx.save(); ctx.translate(W/2 + lw/2 - 30, 26); ctx.scale(pulse,pulse);
+  ctx.fillStyle = t.color; rr(-lw/2, -17, lw, 34, 11); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillText(t.plural, 0, 1); ctx.restore();
+  ctx.textAlign = 'right'; ctx.fillStyle = '#ffd54a'; ctx.font = `bold 24px ${FONT}`;
+  ctx.fillText(`⭐ ${st.starsGot}`, W - 16, 27);
+  const nextDiv = st.gates.find(g => g.divider && !g.passed && g.x < W + 700);
+  if (nextDiv){
+    const nt = TYPES[nextDiv.target];
+    ctx.font = `bold 15px ${FONT}`; ctx.textAlign = 'center';
+    const txt = `Gleich wechselt es zu: ${nt.plural} →`, tw = ctx.measureText(txt).width + 20;
+    ctx.fillStyle = nt.color; rr(W/2 - tw/2, TOP, tw, 26, 9); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(txt, W/2, TOP + 13.5);
+    ctx.font = `bold 24px ${FONT}`; ctx.textAlign = 'right';
+  }
+  if (st.combo >= 2){ ctx.font = `14px ${FONT}`; ctx.fillStyle = '#cbd5e1'; ctx.fillText(`Serie: ${st.combo}`, W - 100, 27); }
+
+  if (st.freeze > 0){
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,14,35,.55)'; ctx.fillRect(0, TOP - 8, W, H - TOP + 8);
+    ctx.fillStyle = t.color; rr(W/2 - 220, H/2 - 95, 440, 190, 22); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.font = `bold 22px ${FONT}`; ctx.fillText('Pause – neue Wortart!', W/2, H/2 - 60);
+    ctx.font = `bold 46px ${FONT}`; ctx.fillText(t.plural, W/2, H/2 - 8);
+    ctx.font = `bold 44px ${FONT}`; ctx.fillText(Math.max(1, Math.ceil(st.freeze)), W/2, H/2 + 52);
+    ctx.restore();
+  } else if (st.banner > 0){
+    ctx.save(); ctx.globalAlpha = Math.min(1, st.banner*0.8);
+    ctx.fillStyle = t.color; rr(W/2 - 190, H/2 - 50, 380, 100, 18); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.font = `bold 18px ${FONT}`; ctx.fillText(st.round === 0 ? 'Los geht’s! Flieg durch die' : 'Neue Wortart! Jetzt:', W/2, H/2 - 20);
+    ctx.font = `bold 36px ${FONT}`; ctx.fillText(t.plural, W/2, H/2 + 18);
+    ctx.restore();
+  }
+}
+
+function draw(){
+  ctx.save();
+  if (st.shake > 0) ctx.translate(rand(-6,6)*st.shake, rand(-6,6)*st.shake);
+  drawBg();
+  for (const g of st.gates) drawGate(g);
+  for (const f of st.flames){
+    ctx.globalAlpha = Math.max(0, f.t*2.5);
+    ctx.fillStyle = f.big ? (Math.random()<.5 ? '#fbbf24' : '#f97316') : '#94a3b8';
+    ctx.beginPath(); ctx.arc(f.x, f.y, f.big ? 6 : 4, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  for (const s of st.sparkles){ ctx.globalAlpha = Math.min(1, s.t*2); ctx.fillStyle = s.c; ctx.fillRect(s.x-3, s.y-3, 6, 6); }
+  ctx.globalAlpha = 1;
+  drawRocket(st.x, st.y, st.vy, st.hurt);
+  for (const f of st.floats){
+    ctx.save(); ctx.globalAlpha = Math.min(1, f.t*2);
+    ctx.font = `bold ${f.size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const fx = Math.max(130, Math.min(W - 130, f.x));
+    if (f.box){ const tw = ctx.measureText(f.text).width + 20; ctx.fillStyle = f.box; rr(fx - tw/2, f.y - 16, tw, 32, 10); ctx.fill(); }
+    ctx.fillStyle = f.color; ctx.fillText(f.text, fx, f.y);
+    ctx.restore();
+  }
+  ctx.restore();
+  drawHUD();
+}
+
+function drawIdle(){
+  ctx.save(); drawBg(); ctx.restore();
+  for (const s of stars){ s.x -= s.z*0.6; if (s.x < 0) s.x += W; }
+}
+
+/* ================= Ablauf ================= */
+function loop(t){
+  if (!running) return;
+  const dt = Math.min(1/30, (t - lastT)/1000 || 0); lastT = t;
+  if (!paused){ update(dt); draw(); }
+  requestAnimationFrame(loop);
+}
+function idleLoop(){ if (running) return; drawIdle(); requestAnimationFrame(idleLoop); }
+
+const $ = id => document.getElementById(id);
+function show(id){ document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); }
+
+function start(m){
+  if (m) mode = m;
+  caps = $('optCaps').checked; slow = $('optSlow').checked;
+  newGame(); currentTarget = st.target; thrust = false;
+  show(null); $('pauseBtn').style.display = 'block';
+  running = true; paused = false; lastT = performance.now();
+  requestAnimationFrame(loop);
+}
+
+function showOver(){
+  running = false; $('pauseBtn').style.display = 'none';
+  const pts = st.starsGot, hs = Math.max(pts, parseInt(lsGet(hsKey()) || '0', 10));
+  lsSet(hsKey(), hs);
+  $('overScore').textContent = pts;
+  const total = st.starsGot + st.wrong;
+  $('overStats').textContent = `${st.round + 1} Wortart-Runden geschafft` + (st.missed ? ` · ${st.missed}× vorbeigeflogen` : '');
+  $('overHs').textContent = (pts >= hs && pts > 0) ? '🏆 Neuer Rekord!' : `Rekord: ${hs} ⭐`;
+  const box = $('mistakes'); box.innerHTML = ''; const seen = new Set();
+  for (const mk of st.mistakes){
+    if (seen.has(mk.word)) continue; seen.add(mk.word);
+    const t = TYPES[mk.type], wt = TYPES[mk.wanted];
+    const d = document.createElement('div');
+    d.innerHTML = `<b>${disp(mk.word)}</b> ist ${t.art} <b style="color:${t.color}">${t.name}</b> <span class="hint">(gesucht war: ${wt.name})</span>`;
+    box.appendChild(d);
+  }
+  show('overScreen');
+}
+
+function showMenu(){
+  running = false; $('pauseBtn').style.display = 'none';
+  const hb = parseInt(lsGet('wortrakete_hs_basis') || '0', 10), hp = parseInt(lsGet('wortrakete_hs_profi') || '0', 10);
+  $('hsLine').textContent = (hb || hp) ? `Rekord – Normal: ${hb} ⭐ · Profi: ${hp} ⭐` : '';
+  show('startScreen'); requestAnimationFrame(idleLoop);
+}
+
+function setPause(v){ if (!running) return; paused = v; thrust = false; show(v ? 'pauseScreen' : null); if (!v) lastT = performance.now(); }
+
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => start(b.dataset.mode)));
+$('againBtn').onclick = () => start();
+$('menuBtn').onclick = showMenu;
+$('pauseBtn').addEventListener('pointerdown', e => e.stopPropagation());
+$('pauseBtn').onclick = () => setPause(true);
+$('resumeBtn').onclick = () => setPause(false);
+$('quitBtn').onclick = () => { paused = false; showMenu(); };
+
+/* ================= Eingabe: gedrückt halten = Schub ================= */
+const activePointers = new Set();
+canvas.addEventListener('pointerdown', e => { activePointers.add(e.pointerId); thrust = true; e.preventDefault(); });
+['pointerup','pointercancel','pointerleave'].forEach(ev => canvas.addEventListener(ev, e => {
+  activePointers.delete(e.pointerId); if (!activePointers.size) thrust = false; }));
+window.addEventListener('keydown', e => {
+  if ([' ','ArrowUp','w','W'].includes(e.key)){
+    e.preventDefault();
+    if (running && !paused) thrust = true;
+    else if (e.key === ' ' && $('overScreen').classList.contains('show')) start();
+  }
+  if ((e.key === 'p' || e.key === 'Escape') && running) setPause(!paused);
+});
+window.addEventListener('keyup', e => { if ([' ','ArrowUp','w','W'].includes(e.key)) thrust = false; });
+document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused) setPause(true); });
+
+resize();
+showMenu();
+</script>
+</body>
+</html>
